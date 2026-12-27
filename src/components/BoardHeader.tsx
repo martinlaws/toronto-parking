@@ -1,6 +1,8 @@
+import { io } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { isValidCode, normalizeCode, readBoard } from "@/lib/boards";
+import { normalizeCode, readBoardForPage } from "@/lib/boards";
 import { PRINTED } from "@/lib/site";
 
 import BoardClaim from "./BoardClaim";
@@ -22,7 +24,19 @@ export default async function BoardHeader({
   const canonical = normalizeCode(code);
   if (canonical !== code) redirect(`/b/${canonical}`);
 
-  const board = isValidCode(canonical) ? await readBoard(canonical) : null;
+  // The limiter reads the clock, and `headers()` alone can resolve in a
+  // prefetch prerender. `io()` keeps the count and the read to real requests.
+  await io();
+  const result = await readBoardForPage(canonical, await headers());
+  if (result.busy) {
+    return (
+      <p data-board="busy" className="max-w-xl text-lg text-ink/70">
+        Too many tries from here. Wait a minute and reload.
+      </p>
+    );
+  }
+
+  const { board } = result;
 
   if (!board) {
     return (
