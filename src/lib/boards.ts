@@ -222,3 +222,16 @@ export function clientIp(headers: Headers): string {
 export function retryAfterSeconds(reset: number, now: number = Date.now()): number {
   return Math.max(1, Math.ceil((reset - now) / 1000));
 }
+
+export type PageBoard = { busy: true } | { busy: false; board: BoardRecord | null };
+
+/**
+ * `readBoard()` for the board page, behind the same 60 a minute the API has.
+ * The `page:` window is its own, so page views never eat into the sync's.
+ */
+export async function readBoardForPage(code: string, headers: Headers): Promise<PageBoard> {
+  if (!isValidCode(code)) return { busy: false, board: null };
+  const { success } = await getRatelimit().limit(`page:${clientIp(headers)}`);
+  if (!success) return { busy: true };
+  return { busy: false, board: await readBoard(code) };
+}
